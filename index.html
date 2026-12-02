@@ -24,7 +24,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .btn{background:var(--sf);border:1px solid var(--ln);padding:8px 12px;border-radius:8px;cursor:pointer;font-weight:500}
 .btn:hover{border-color:var(--ac)}
 .btn.pri{background:var(--ac);border-color:var(--ac);color:#fff}
-.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.mini:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px}
 .kpi{background:var(--sf);border:1px solid var(--ln);border-radius:var(--r);padding:14px}
 .kpi .l{color:var(--mut);font-size:12px}
@@ -46,7 +46,7 @@ textarea{resize:vertical;min-height:60px}
 .seg button.on.sell{background:var(--dnbg);border-color:var(--dn);color:var(--dn)}
 .chartbox{width:100%;overflow:hidden}
 svg text{fill:var(--mut);font-size:11px;font-family:inherit}
-.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;touch-action:pan-y}
 .cal .h{font-size:11px;color:var(--mut);text-align:center}
 .cal .d{min-height:68px;border-radius:6px;background:var(--sf2);padding:4px 6px;font-size:11px;color:var(--mut);display:flex;flex-direction:column;justify-content:space-between}
 .cal .d b{font-size:12px}
@@ -54,7 +54,12 @@ svg text{fill:var(--mut);font-size:11px;font-family:inherit}
 .cal .e{background:none}
 .cal .d small{font-size:10px;opacity:.75;line-height:1.1}
 .cal .d span{font-size:13px;font-weight:700;line-height:1.2}
-.calsum{float:right;font-size:13px;font-weight:600}
+.calhd{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.calhd h2{margin:0;flex:1;font-size:15px}
+.calnav{display:flex;gap:4px;align-items:center}
+.calnav .mini{min-width:34px;padding:4px 10px;font-size:16px;line-height:1.2}
+.calnav .mini.now{font-size:12px;min-width:0}
+.calsum{font-size:13px;font-weight:600;margin-bottom:10px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 @media(max-width:700px){.two{grid-template-columns:1fr}}
 .tw{overflow-x:auto}
@@ -88,6 +93,7 @@ body:not(.adm) .grid{grid-template-columns:1fr}
   .card{padding:12px;margin-bottom:10px}
   input,select,textarea{font-size:16px;padding:10px}
   .btn,.seg button{min-height:44px}
+  .calnav .mini{min-height:38px;min-width:40px}
   .row{gap:8px}
   .cal{gap:3px}.cal .d{min-height:50px;padding:3px 4px}.cal .d span{font-size:10px}.cal .d small{display:none}
   .filters{gap:6px}.filters select{flex:1 1 45%;min-width:0}
@@ -164,7 +170,18 @@ tr.tot td{border-top:2px solid var(--ln);border-bottom:0;background:var(--sf2)}
     <div class="card"><h2>Kurva ekuitas (Net PNL kumulatif)</h2><div class="chartbox" id="eq"></div></div>
     <div class="two">
       <div class="card"><h2>PNL harian</h2><div class="chartbox" id="daily"></div></div>
-      <div class="card"><h2 id="calT">Kalender</h2><div class="cal" id="cal"></div></div>
+      <div class="card">
+        <div class="calhd">
+          <h2 id="calT">Kalender</h2>
+          <div class="calnav">
+            <button class="mini" id="cPrev" type="button" aria-label="Bulan sebelumnya" title="Bulan sebelumnya">‹</button>
+            <button class="mini now" id="cNow" type="button" title="Kembali ke bulan ini">Hari ini</button>
+            <button class="mini" id="cNext" type="button" aria-label="Bulan berikutnya" title="Bulan berikutnya">›</button>
+          </div>
+        </div>
+        <div class="calsum" id="calS"></div>
+        <div class="cal" id="cal"></div>
+      </div>
     </div>
     <div class="card"><h2>Ringkasan performa per instrumen</h2><div id="bySym"></div></div>
     <div class="card">
@@ -222,6 +239,7 @@ const HASH='d4a1c4f7714bcb6ebe6deb14039c423c8ccbc8c5d48a03f25312c0eb911fe24d'; /
 const SS={get:()=>{try{return sessionStorage.getItem('tj_adm')||''}catch(e){return ''}},set:v=>{try{sessionStorage.setItem('tj_adm',v)}catch(e){}}};
 let ADM=SS.get();
 let T=[],API=LS.get('tj_api')||DEFAULT_API,TOK=LS.get('tj_tok'),CAP=+LS.get('tj_cap','')||(API?0:DEFAULT_CAP),CAPSET=!API||!!LS.get('tj_cap',''),FX={rate:0,t:0,src:''};
+let CALM='',LASTM=null; // bulan yang sedang tampil di kalender (yyyy-mm)
 const fmt=(n,d=2)=>(n<0?'-':'')+'$'+Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
 const pct=n=>CAP?(n>0?'+':'')+(n/CAP*100).toFixed(2)+'%':'-';
 const sg=n=>n>0?'up':n<0?'dn':'';
@@ -344,16 +362,26 @@ function bars(el,vals,labels){
   vals.map((v,i)=>{const h=Math.abs(v)/mx*(z-p.t);return `<rect x="${p.l+i*bw+bw*.15}" width="${bw*.7}" y="${v>=0?z-h:z}" height="${Math.max(h,1)}" rx="2" fill="${v>=0?'var(--up)':'var(--dn)'}"><title>${labels[i]}: ${fmt(v)}</title></rect>`}).join('')+
   `<text x="${p.l}" y="${H-6}">${labels[0]}</text><text x="${W-p.r}" y="${H-6}" text-anchor="end">${labels[labels.length-1]}</text></svg>`
 }
+function curM(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
+function shiftM(ym,d){const [y,m]=ym.split('-').map(Number),dt=new Date(y,m-1+d,1);return dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')}
 function calendar(a,ym){
-  if(!/^\d{4}-\d{2}$/.test(ym))ym=new Date().toISOString().slice(0,7);
+  if(!/^\d{4}-\d{2}$/.test(ym))ym=curM();
   const [Y,M]=ym.split('-').map(Number),first=new Date(Y,M-1,1),dim=new Date(Y,M,0).getDate(),off=(first.getDay()+6)%7;
   const days={};a.forEach(t=>days[t.date]=(days[t.date]||0)+net(t));
   const mt=Object.entries(days).filter(([k])=>k.startsWith(ym)).reduce((x,[,v])=>x+v,0),sgn=v=>(v>0?'+':v<0?'-':'')+'$'+Math.abs(Math.round(v)).toLocaleString('en-US');
-  $('#calT').innerHTML='Kalender '+first.toLocaleDateString('id-ID',{month:'long',year:'numeric'})+`<span class="calsum ${sg(mt)}">Total ${sgn(mt)}</span>`;
+  $('#calT').textContent='Kalender '+first.toLocaleDateString('id-ID',{month:'long',year:'numeric'});
+  $('#calS').innerHTML=`Total bulan ini: <span class="${sg(mt)}">${sgn(mt)}</span>`;
+  $('#cNow').disabled=ym===curM();
   let h=['Sen','Sel','Rab','Kam','Jum','Sab','Min'].map(d=>`<div class="h">${d}</div>`).join('')+'<div class="d e"></div>'.repeat(off);
   for(let i=1;i<=dim;i++){const k=`${ym}-${String(i).padStart(2,'0')}`,v=days[k];
     h+=`<div class="d ${v>0?'w':v<0?'l':''}"><b>${i}</b>${v===undefined?'':`<div><small>PNL</small><br><span>${sgn(v)}</span></div>`}</div>`}
   $('#cal').innerHTML=h
+}
+function renderCal(){
+  // Kalender memakai semua bulan, hanya difilter instrumen & hasil, agar riwayat bulan lain tetap terlihat
+  const sy=$('#fSym').value,rs=$('#fRes').value;
+  const a=T.filter(t=>(!sy||t.symbol===sy)&&(!rs||(rs==='w'?net(t)>0:net(t)<0)));
+  calendar(a,CALM)
 }
 function group(el,a,key){
   const m={};a.forEach(t=>{const k=t[key]||'-';(m[k]=m[k]||[]).push(t)});
@@ -383,7 +411,10 @@ function render(){
   const asc=[...a].reverse();let c=0;
   line($('#eq'),asc.map(t=>c+=net(t)),asc.map(t=>t.date));
   const dk=Object.keys(s.days).sort();bars($('#daily'),dk.map(k=>s.days[k]),dk);
-  calendar(a,m==='all'?(T.length?T.map(t=>t.date).sort().pop().slice(0,7):new Date().toISOString().slice(0,7)):m);
+  // Kalender: ikut filter bulan hanya saat filter berubah; selanjutnya bebas digeser dengan tombol ‹ ›
+  const dm=m==='all'?(T.length?T.map(t=>t.date).sort().pop().slice(0,7):curM()):m;
+  if(m!==LASTM||!CALM){CALM=dm;LASTM=m}
+  renderCal();
   group($('#bySym'),a,'symbol');
   $('#tb').innerHTML=a.length?a.map(t=>{const n=net(t);return `<tr><td data-label="Tanggal">${t.date}<td data-label="Instrumen"><b>${esc(t.symbol)}</b><td data-label="PNL" class="n ${sg(+t.pnl)}">${fmt(+t.pnl)}<td data-label="Fee" class="n">${fmt(+t.fee||0)}<td data-label="Net PNL" class="n ${sg(n)}"><b>${fmt(n)}</b><td data-label="Perolehan %" class="n ${sg(n)}">${pct(n)}<td data-label="Catatan" title="${esc(t.note)}" style="max-width:220px;overflow:hidden;text-overflow:ellipsis">${esc(t.note)}<td class="adm-only"><button class="x" data-id="${t.id}" aria-label="Hapus transaksi">×</button>`}).join(''):'<tr><td colspan="8" class="empty">Belum ada transaksi. Isi formulir di samping untuk mencatat transaksi pertama.</tr>'
 }
@@ -398,6 +429,14 @@ $('#f').onsubmit=async e=>{e.preventDefault();if(!ADM)return;const b=$('#bSave')
 $('#tb').onclick=async e=>{const id=e.target.dataset?.id;if(!ADM||!id||!confirm('Hapus transaksi ini? Baris di spreadsheet juga akan dihapus.'))return;
   try{await delTrade(id);toast('Transaksi dihapus');render()}catch(err){toast('Gagal menghapus: '+err.message)}};
 ['#fMonth','#fSym','#fRes'].forEach(s=>$(s).onchange=render);
+/* navigasi kalender */
+$('#cPrev').onclick=()=>{CALM=shiftM(CALM,-1);renderCal()};
+$('#cNext').onclick=()=>{CALM=shiftM(CALM,1);renderCal()};
+$('#cNow').onclick=()=>{CALM=curM();renderCal()};
+let sx=null,sy0=null;
+$('#cal').addEventListener('touchstart',e=>{const t=e.touches[0];sx=t.clientX;sy0=t.clientY},{passive:true});
+$('#cal').addEventListener('touchend',e=>{if(sx===null)return;const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy0;sx=null;
+  if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5){CALM=shiftM(CALM,dx>0?-1:1);renderCal()}},{passive:true});
 $('#bRefresh').onclick=load;
 $('#bSet').onclick=()=>{$('#api').value=API;$('#tok').value=TOK;$('#fxman').value=FXMAN()||'';$('#dlg').showModal()};
 $('#bOk').onclick=()=>{API=$('#api').value.trim()||DEFAULT_API;TOK=$('#tok').value;LS.set('tj_api',API);LS.set('tj_tok',TOK);LS.set('tj_fxman',$('#fxman').value);setTimeout(()=>{load();loadFx(true)},0)};
