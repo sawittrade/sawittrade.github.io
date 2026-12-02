@@ -329,13 +329,13 @@ function stats(a){
 function kpis(s){
   const roi=CAP?s.tot/CAP*100:0,rr=s.al?Math.abs(s.aw/s.al):0;
   const k=[['Total Net PNL',fmt(s.tot),sg(s.tot),(CAP?`${roi.toFixed(2)}% dari modal ${fmt(CAP,0)}`:'')+(FX.rate?` · ≈ ${idr(s.tot*FX.rate)}`:''),'main'],
-   ['Win rate',s.wr.toFixed(1)+'%','',`${s.cnt} transaksi`],
+   ['PNL Rate',s.wr.toFixed(1)+'%','',`${s.cnt} transaksi`],
    ['Profit factor',s.pf===Infinity?'∞':s.pf.toFixed(2),s.pf>=1?'up':'dn','Gross profit / gross loss'],
-   ['Rata-rata win / loss',`${fmt(s.aw,0)} / ${fmt(s.al,0)}`,'',s.al?`Rasio ${rr.toFixed(2)} : 1`:'Belum ada loss'],
+   ['Rata-rata PNL',`${fmt(s.aw,0)} / ${fmt(s.al,0)}`,'',s.al?`Rasio ${rr.toFixed(2)} : 1`:'Belum ada loss'],
    ['Expectancy',fmt(s.exp),sg(s.exp),'Rata-rata per transaksi'],
    ['Max drawdown',fmt(-s.dd),s.dd?'dn':'','Dari puncak ekuitas'],
-   ['Hari terbaik',s.best?fmt(s.best[1]):'-',s.best?sg(s.best[1]):'',s.best?s.best[0]:''],
-   ['Hari terburuk',s.worst?fmt(s.worst[1]):'-',s.worst?sg(s.worst[1]):'',s.worst?s.worst[0]:'']];
+   ['Profit Tertinggi',s.best?fmt(s.best[1]):'-',s.best?sg(s.best[1]):'',s.best?s.best[0]:''],
+   ['Loss Tertinggi',s.worst?fmt(s.worst[1]):'-',s.worst?sg(s.worst[1]):'',s.worst?s.worst[0]:'']];
   $('#kpis').innerHTML=k.map(([l,v,c,sub,m])=>`<div class="kpi ${m||''}"><div class="l">${l}</div><div class="v ${c}">${v}</div><div class="s">${sub||'&nbsp;'}</div></div>`).join('')
 }
 
@@ -388,7 +388,7 @@ function group(el,a,key){
   const rows=Object.entries(m).map(([k,v])=>{const s=stats(v);return[k,s.wr,s.tot]}).sort((x,y)=>y[2]-x[2]);
   if(!rows.length){el.innerHTML='<div class="empty">Belum ada data</div>';return}
   const all=stats(a);
-  el.innerHTML='<table style="min-width:0"><thead><tr><th>Instrumen<th class="n">Win %<th class="n">Perolehan %<th class="n">Net PNL</tr></thead><tbody>'+
+  el.innerHTML='<table style="min-width:0"><thead><tr><th>Instrumen<th class="n">PNL %<th class="n">Perolehan %<th class="n">Net PNL</tr></thead><tbody>'+
    rows.map(r=>`<tr><td>${esc(r[0])}<td class="n">${r[1].toFixed(0)}%<td class="n ${sg(r[2])}">${pct(r[2])}<td class="n ${sg(r[2])}">${fmt(r[2])}`).join('')+
    `<tr class="tot"><td><b>Total</b><td class="n"><b>${all.wr.toFixed(0)}%</b><td class="n ${sg(all.tot)}"><b>${pct(all.tot)}</b><td class="n ${sg(all.tot)}"><b>${fmt(all.tot)}</b>`+'</tbody></table>'
 }
